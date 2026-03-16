@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>双人数字猜谜对战</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            text-align: center;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        h1 { color: #2c3e50; }
+        .section { display: none; margin-top: 20px; }
+        .active { display: block; }
+        input {
+            padding: 10px;
+            font-size: 16px;
+            width: 150px;
+            text-align: center;
+            margin: 5px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        button:hover { background-color: #2980b9; }
+        .dice-result { font-size: 20px; margin: 15px 0; font-weight: bold; color: #e74c3c; }
+        .turn-indicator { font-size: 22px; font-weight: bold; margin-bottom: 15px; }
+        .player-A { color: #2980b9; }
+        .player-B { color: #c0392b; }
+        .history-board {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+            text-align: left;
+        }
+        .history-col {
+            width: 45%;
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+            min-height: 150px;
+        }
+        .history-col h3 { margin-top: 0; text-align: center; }
+        .log-item { margin: 5px 0; font-size: 14px; border-bottom: 1px dashed #ccc; padding-bottom: 3px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🔢 双人数字猜谜</h1>
+    
+    <!-- 阶段 1：设置秘密数字 -->
+    <div id="setup-section" class="section active">
+        <h3>第一步：各自设置4个不重复的数字</h3>
+        <p style="font-size: 14px; color: #666;">（请不要让对方看到！输入后会以密码形式隐藏）</p>
+        <div>
+            <label class="player-A">玩家 A 的数字：</label><br>
+            <input type="password" id="secretA" maxlength="4" placeholder="例如: 1357">
+        </div>
+        <div style="margin-top: 15px;">
+            <label class="player-B">玩家 B 的数字：</label><br>
+            <input type="password" id="secretB" maxlength="4" placeholder="例如: 8024">
+        </div>
+        <button onclick="saveSecrets()">保存并进入下一步</button>
+        <p id="setup-error" style="color: red; display: none;"></p>
+    </div>
+
+    <!-- 阶段 2：掷骰子决定先后 -->
+    <div id="dice-section" class="section">
+        <h3>第二步：掷骰子决定谁先猜</h3>
+        <button onclick="rollDice()">🎲 掷骰子</button>
+        <div id="dice-result" class="dice-result"></div>
+        <button id="btn-start-game" style="display: none;" onclick="startGame()">开始游戏</button>
+    </div>
+
+    <!-- 阶段 3：游戏主界面 -->
+    <div id="game-section" class="section">
+        <div id="turn-indicator" class="turn-indicator"></div>
+        
+        <div>
+            <input type="text" id="guess-input" maxlength="4" placeholder="输入4个不重复数字">
+            <button onclick="submitGuess()">确认猜测</button>
+        </div>
+        <p id="guess-error" style="color: red; display: none;"></p>
+
+        <div class="history-board">
+            <div class="history-col">
+                <h3 class="player-A">玩家 A 的猜测</h3>
+                <div id="history-A"></div>
+            </div>
+            <div class="history-col">
+                <h3 class="player-B">玩家 B 的猜测</h3>
+                <div id="history-B"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 阶段 4：游戏结束 -->
+    <div id="result-section" class="section">
+        <h2 id="winner-text" style="color: #27ae60;"></h2>
+        <p id="reveal-text"></p>
+        <button onclick="location.reload()">再玩一局</button>
+    </div>
+</div>
+
+<script>
+    let numA = "";
+    let numB = "";
+    let currentPlayer = ""; // 'A' 或 'B'
+
+    // 验证数字是否为 4 位且不重复
+    function isValidNumber(val) {
+        if (!/^\d{4}$/.test(val)) return false; // 必须是4个数字
+        const uniqueDigits = new Set(val.split(''));
+        return uniqueDigits.size === 4; // 必须不重复
+    }
+
+    // 保存密码
+    function saveSecrets() {
+        const inputA = document.getElementById('secretA').value;
+        const inputB = document.getElementById('secretB').value;
+        const errorEl = document.getElementById('setup-error');
+
+        if (!isValidNumber(inputA)) {
+            errorEl.innerText = "玩家 A 的输入有误！必须是4个不重复的数字。";
+            errorEl.style.display = "block";
+            return;
+        }
+        if (!isValidNumber(inputB)) {
+            errorEl.innerText = "玩家 B 的输入有误！必须是4个不重复的数字。";
+            errorEl.style.display = "block";
+            return;
+        }
+
+        numA = inputA;
+        numB = inputB;
+        
+        document.getElementById('setup-section').classList.remove('active');
+        document.getElementById('dice-section').classList.add('active');
+    }
+
+    // 掷骰子
+    function rollDice() {
+        const diceA = Math.floor(Math.random() * 6) + 1;
+        const diceB = Math.floor(Math.random() * 6) + 1;
+        const resultEl = document.getElementById('dice-result');
+        const btnStart = document.getElementById('btn-start-game');
+
+        if (diceA > diceB) {
+            resultEl.innerHTML = `玩家 A 掷出 ${diceA}，玩家 B 掷出 ${diceB}。<br><span class="player-A">玩家 A 先猜！</span>`;
+            currentPlayer = 'A';
+            btnStart.style.display = "inline-block";
+        } else if (diceB > diceA) {
+            resultEl.innerHTML = `玩家 A 掷出 ${diceA}，玩家 B 掷出 ${diceB}。<br><span class="player-B">玩家 B 先猜！</span>`;
+            currentPlayer = 'B';
+            btnStart.style.display = "inline-block";
+        } else {
+            resultEl.innerHTML = `平局！都掷出了 ${diceA}，请重新掷骰子！`;
+            btnStart.style.display = "none";
+        }
+    }
+
+    // 开始游戏
+    function startGame() {
+        document.getElementById('dice-section').classList.remove('active');
+        document.getElementById('game-section').classList.add('active');
+        updateTurnUI();
+    }
+
+    // 更新回合 UI
+    function updateTurnUI() {
+        const indicator = document.getElementById('turn-indicator');
+        const guessInput = document.getElementById('guess-input');
+        guessInput.value = "";
+        document.getElementById('guess-error').style.display = "none";
+
+        if (currentPlayer === 'A') {
+            indicator.innerHTML = `<span class="player-A">👉 轮到 玩家 A 猜测 (猜 B 的数字)</span>`;
+        } else {
+            indicator.innerHTML = `<span class="player-B">👉 轮到 玩家 B 猜测 (猜 A 的数字)</span>`;
+        }
+        guessInput.focus();
+    }
+
+    // 提交猜测
+    function submitGuess() {
+        const guess = document.getElementById('guess-input').value;
+        const errorEl = document.getElementById('guess-error');
+
+        if (!isValidNumber(guess)) {
+            errorEl.innerText = "格式错误：请输入4个不重复的数字！";
+            errorEl.style.display = "block";
+            return;
+        }
+
+        // 判断猜对了几个位置且数字相同
+        let targetNum = currentPlayer === 'A' ? numB : numA;
+        let exactMatches = 0;
+        for (let i = 0; i < 4; i++) {
+            if (guess[i] === targetNum[i]) {
+                exactMatches++;
+            }
+        }
+
+        // 记录历史
+        const historyEl = document.getElementById(currentPlayer === 'A' ? 'history-A' : 'history-B');
+        const log = document.createElement('div');
+        log.className = 'log-item';
+        
+        if (exactMatches === 4) {
+            // 胜利
+            document.getElementById('game-section').classList.remove('active');
+            document.getElementById('result-section').classList.add('active');
+            document.getElementById('winner-text').innerText = `🎉 恭喜 玩家 ${currentPlayer} 获得胜利！`;
+            document.getElementById('reveal-text').innerHTML = `
+                玩家 A 的底牌是: <b>${numA}</b> <br>
+                玩家 B 的底牌是: <b>${numB}</b>
+            `;
+            return;
+        } else {
+            // 没全对，显示提示
+            log.innerHTML = `猜 <b>${guess}</b> ➔ <span style="color:red">${exactMatches}</span> 个全对`;
+            historyEl.prepend(log);
+            
+            // 交换回合
+            currentPlayer = currentPlayer === 'A' ? 'B' : 'A';
+            updateTurnUI();
+        }
+    }
+</script>
+
+</body>
+</html>
